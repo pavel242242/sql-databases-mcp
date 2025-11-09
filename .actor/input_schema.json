@@ -1,0 +1,179 @@
+{
+  "title": "SQL Databases MCP Input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "apiKey": {
+      "title": "API Key",
+      "type": "string",
+      "description": "Bearer token for authenticating MCP requests. Generate a secure random string and use it in your MCP client config as 'Authorization: Bearer <apiKey>'",
+      "editor": "textfield",
+      "isSecret": true,
+      "example": "your-api-key-here"
+    },
+    "postgresql": {
+      "title": "PostgreSQL Connections",
+      "type": "array",
+      "description": "PostgreSQL database configurations. Each connection will be available as separate tools in MCP.",
+      "editor": "json",
+      "default": [],
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "title": "Connection Name",
+            "type": "string",
+            "description": "Unique identifier for this database (e.g., 'production', 'analytics')",
+            "example": "production"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string",
+            "description": "PostgreSQL server hostname or IP address",
+            "example": "localhost"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer",
+            "description": "PostgreSQL server port",
+            "default": 5432
+          },
+          "database": {
+            "title": "Database Name",
+            "type": "string",
+            "description": "Name of the database to connect to",
+            "example": "myapp"
+          },
+          "user": {
+            "title": "Username",
+            "type": "string",
+            "description": "PostgreSQL username",
+            "example": "readonly_user"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string",
+            "description": "PostgreSQL password (will be stored securely)",
+            "editor": "textfield",
+            "example": "********"
+          },
+          "ssl": {
+            "title": "SSL Enabled",
+            "type": "boolean",
+            "description": "Enable SSL/TLS connection",
+            "default": false
+          }
+        },
+        "required": ["name", "host", "database", "user", "password"]
+      }
+    },
+    "mysql": {
+      "title": "MySQL Connections",
+      "type": "array",
+      "description": "MySQL/MariaDB database configurations",
+      "editor": "json",
+      "default": [],
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "title": "Connection Name",
+            "type": "string",
+            "description": "Unique identifier for this database",
+            "example": "staging"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string",
+            "description": "MySQL server hostname or IP address",
+            "example": "localhost"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer",
+            "description": "MySQL server port",
+            "default": 3306
+          },
+          "database": {
+            "title": "Database Name",
+            "type": "string",
+            "description": "Name of the database to connect to",
+            "example": "myapp"
+          },
+          "user": {
+            "title": "Username",
+            "type": "string",
+            "description": "MySQL username",
+            "example": "readonly_user"
+          },
+          "password": {
+            "title": "Password",
+            "type": "string",
+            "description": "MySQL password (will be stored securely)",
+            "editor": "textfield",
+            "example": "********"
+          }
+        },
+        "required": ["name", "host", "database", "user", "password"]
+      }
+    },
+    "sqlite": {
+      "title": "SQLite Connections",
+      "type": "array",
+      "description": "SQLite database file paths (for local/embedded databases)",
+      "editor": "json",
+      "default": [],
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "title": "Connection Name",
+            "type": "string",
+            "description": "Unique identifier for this database",
+            "example": "local"
+          },
+          "filepath": {
+            "title": "Database File Path",
+            "type": "string",
+            "description": "Absolute path to SQLite database file",
+            "example": "/data/myapp.db"
+          },
+          "readonly": {
+            "title": "Read-Only Mode",
+            "type": "boolean",
+            "description": "Open database in read-only mode (recommended)",
+            "default": true
+          }
+        },
+        "required": ["name", "filepath"]
+      }
+    },
+    "queryTimeout": {
+      "title": "Query Timeout (seconds)",
+      "type": "integer",
+      "description": "Maximum time allowed for query execution",
+      "editor": "number",
+      "default": 30,
+      "minimum": 1,
+      "maximum": 300
+    },
+    "maxRows": {
+      "title": "Maximum Rows",
+      "type": "integer",
+      "description": "Maximum number of rows to return per query",
+      "editor": "number",
+      "default": 1000,
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "logDatasetName": {
+      "title": "Log Dataset Name",
+      "type": "string",
+      "description": "Name of the Apify Dataset to store query logs",
+      "editor": "textfield",
+      "default": "logs-sql-mcp",
+      "example": "logs-sql-mcp"
+    }
+  },
+  "required": ["apiKey"]
+}

@@ -1,0 +1,16 @@
+{
+  "apiKey": "dev-test-key-a8aebfc1849b7021",
+  "postgresql": [
+    {
+      "name": "local",
+      "host": "localhost",
+      "port": 5432,
+      "database": "your_database_name",
+      "user": "your_username",
+      "password": "your_password",
+      "ssl": false
+    }
+  ],
+  "queryTimeout": 30,
+  "maxRows": 1000
+}

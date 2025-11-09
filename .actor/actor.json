@@ -1,0 +1,75 @@
+{
+  "actorSpecification": 1,
+  "name": "sql-databases-mcp",
+  "title": "SQL Databases MCP",
+  "description": "MCP server providing PostgreSQL, MySQL, and SQLite database access via Model Context Protocol. Hosted on Apify Standby for stable, always-on endpoints.",
+  "version": "1.0",
+  "meta": {
+    "templateId": "typescript"
+  },
+  "input": "./input_schema.json",
+  "dockerfile": "./Dockerfile",
+  "readme": "./README.md",
+  "storages": {
+    "dataset": {
+      "actorSpecification": 1,
+      "title": "Query Logs",
+      "description": "Append-only log of all database queries executed via MCP",
+      "views": {
+        "overview": {
+          "title": "Recent Queries",
+          "transformation": {
+            "fields": [
+              "timestamp",
+              "tool",
+              "dbType",
+              "query",
+              "rowsReturned",
+              "durationMs",
+              "success"
+            ]
+          },
+          "display": {
+            "component": "table",
+            "properties": {
+              "timestamp": {
+                "label": "Timestamp",
+                "format": "date"
+              },
+              "tool": {
+                "label": "Tool"
+              },
+              "dbType": {
+                "label": "Database"
+              },
+              "query": {
+                "label": "Query"
+              },
+              "rowsReturned": {
+                "label": "Rows"
+              },
+              "durationMs": {
+                "label": "Duration (ms)"
+              },
+              "success": {
+                "label": "Success",
+                "format": "boolean"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "standby": {
+    "enabled": true,
+    "desiredRequests": 1,
+    "minReplicas": 1,
+    "maxReplicas": 3,
+    "idleTimeoutSecs": 300
+  },
+  "environmentVariables": {
+    "ACTOR_WEB_SERVER_PORT": "4321",
+    "NODE_ENV": "production"
+  }
+}
