@@ -198,3 +198,197 @@ The Actor reads configuration from Apify Actor input (via Actor.getInput()):
 **Connection Testing**: All database adapters implement a `ping()` method that executes a simple query (`SELECT 1`) to verify connectivity. This is used by the `db_ping` tool.
 
 **MCP Tool Naming Convention**: Tool names MUST follow the pattern `^[a-z0-9_]+$` (lowercase letters, numbers, and underscores only). Dots, hyphens, and uppercase letters are NOT allowed and will cause validation errors in MCP clients like Claude Desktop. All tool names use underscores as separators (e.g., `postgres_neon_employees_execute_query`).
+
+## Current Deployment Status
+
+**Environment**: Production
+**Build**: 1.0.11
+**Status**: ✅ Fully Operational
+**Apify Actor**: `chocho/sql-databases-mcp`
+**Standby URL**: `https://chocho--sql-databases-mcp-task.apify.actor`
+
+### Active Connections
+
+- **PostgreSQL**: neon-employees (Neon database)
+- **Claude Desktop**: Connected via mcp-remote with OAuth
+
+### Recent Critical Fixes (Build 1.0.11)
+
+1. **Fixed 60s timeout issue** (src/main.ts:155)
+   - Pass req.body to transport.handleRequest() since express.json() already parsed it
+   - Root cause: Stream consumption by middleware
+
+2. **Disabled duplicate authentication** (src/main.ts:146-147)
+   - Skip Bearer auth when running on Apify (OAuth handles it)
+   - Use APIFY_IS_AT_HOME env var to detect platform
+
+3. **Return 405 for GET /mcp** (src/main.ts:167-169)
+   - SSE streaming not supported on this endpoint
+   - Follows Apify's actors-mcp-server pattern
+
+4. **Tool naming compliance** (src/mcp-server.ts:54-147)
+   - Use underscores instead of dots (db_ping not db.ping)
+   - Claude Desktop validation: ^[a-z0-9_]+$
+
+## Critical Implementation Details
+
+### Request Body Handling
+
+**IMPORTANT**: The express.json() middleware consumes the request stream. Always pass req.body to downstream handlers:
+
+```typescript
+// src/main.ts:124
+app.use(express.json());
+
+// src/main.ts:155 - CRITICAL: Pass req.body as third argument
+await transport.handleRequest(req, res, req.body);
+```
+
+**Why**: The MCP SDK's StreamableHTTPServerTransport.handleRequest() accepts an optional third parameter for pre-parsed body. Without it, the transport tries to read from the already-drained stream using getRawBody(), causing indefinite waits until 60s timeout.
+
+**Reference**: See Apify's implementation at `github.com/apify/apify-mcp-server/blob/master/src/actor/server.ts:170`
+
+### Authentication Flow
+
+**Local Development**:
+1. User provides API key in INPUT.json
+2. Bearer token required in Authorization header
+3. ApiKeyAuth middleware validates token
+
+**Apify Standby**:
+1. Apify OAuth handles authentication at proxy level
+2. Our Bearer auth is SKIPPED (would cause 401)
+3. Detected via process.env.APIFY_IS_AT_HOME
+
+```typescript
+// src/main.ts:146-147
+const isApifyStandby = !!process.env.APIFY_IS_AT_HOME;
+const mcpMiddleware = isApifyStandby ? [] : [auth.middleware()];
+```
+
+### MCP Transport Modes
+
+Our implementation uses **POST-only mode**:
+- Client sends all requests via POST /mcp
+- Server responds directly (no SSE stream)
+- GET /mcp returns 405 Method Not Allowed
+
+Alternative (not implemented):
+- POST /mcp for requests + GET /mcp for SSE notifications
+- Requires session management (mcp-session-id header)
+- Used by Apify's actors-mcp-server for long-running operations
+
+**Why POST-only?** Database queries are synchronous request/response. No need for server-initiated notifications.
+
+## Debugging Notes
+
+### Common Issues
+
+**1. Timeout after 60 seconds**
+- Check that req.body is passed to transport.handleRequest()
+- Verify express.json() placement (before POST handler)
+
+**2. 401 Unauthorized on Apify Standby**
+- Ensure APIFY_IS_AT_HOME detection is working
+- Verify auth middleware is skipped for Standby
+
+**3. SSE errors in mcp-remote logs**
+- Expected if GET /mcp returns 405
+- Client falls back to POST-only mode automatically
+- Not an actual error - just informational
+
+**4. Tool validation errors**
+- Tool names must match ^[a-z0-9_]+$
+- Use underscores, not dots or hyphens
+- Claude Desktop is stricter than MCP spec
+
+### Useful Commands
+
+```bash
+# Check Apify Standby status
+curl https://chocho--sql-databases-mcp-task.apify.actor/
+
+# Test MCP endpoint locally
+curl -X POST http://localhost:4321/mcp \
+  -H "Authorization: Bearer dev-test-key" \
+  -H "Content-Type: application/json" \
+  -d '{"method":"tools/list","params":{}}'
+
+# View Claude Desktop MCP logs
+tail -f ~/Library/Logs/Claude/mcp-server-sql-databases-apify.log
+
+# Check latest Apify build
+apify info
+```
+
+## Lessons Learned
+
+### 1. Stream Consumption and Middleware Order
+
+**Problem**: express.json() consumes the request body stream before MCP transport can read it.
+
+**Solution**: Pass the parsed body explicitly:
+```typescript
+await transport.handleRequest(req, res, req.body);
+```
+
+**Lesson**: Middleware that reads request bodies (JSON parsers, body parsers) consume the stream. Always pass parsed data to downstream handlers that expect to read the request.
+
+### 2. Platform-Specific Authentication
+
+**Problem**: Double authentication when running on Apify Standby (OAuth + Bearer token).
+
+**Solution**: Conditional auth based on environment:
+```typescript
+const isApifyStandby = !!process.env.APIFY_IS_AT_HOME;
+const mcpMiddleware = isApifyStandby ? [] : [auth.middleware()];
+```
+
+**Lesson**: Cloud platforms often provide authentication. Make custom auth conditional to avoid conflicts.
+
+### 3. MCP Specification Flexibility
+
+**Problem**: SSE stream errors when mcp-remote tries to open GET /mcp connection.
+
+**Solution**: Return 405 Method Not Allowed per MCP spec:
+```typescript
+app.get('/mcp', (req, res) => {
+  res.status(405).set('Allow', 'POST').send('Method Not Allowed');
+});
+```
+
+**Lesson**: MCP Streamable HTTP supports both POST-only and POST+SSE modes. Implement what you need and reject the rest with proper HTTP status codes.
+
+### 4. Client-Side Validation
+
+**Problem**: Claude Desktop rejected tool names with dots (db.ping).
+
+**Solution**: Changed to underscores (db_ping).
+
+**Lesson**: Different MCP clients may have stricter validation than the spec. Test with target clients early.
+
+### 5. Reference Implementations Are Valuable
+
+**What We Did**: Examined Apify's official actors-mcp-server when stuck.
+
+**What We Found**:
+- Proper express.json() placement
+- Passing req.body to transport
+- Returning 405 for unsupported methods
+- Session management patterns
+
+**Lesson**: When stuck, examine official reference implementations. They reveal best practices not obvious from specs alone.
+
+## Known Limitations
+
+1. **No session management**: Each request creates a new transport instance
+   - Impact: Slightly higher memory usage, no state persistence
+   - Acceptable for our use case (stateless database queries)
+
+2. **No SSE streaming**: Server can't push notifications to client
+   - Impact: Can't send progress updates for long queries
+   - Acceptable: Our queries complete quickly (30s timeout)
+
+3. **Single connection per database**: SQLite uses one connection per file
+   - Impact: No concurrent SQLite queries from same MCP client
+   - Acceptable: Read-only queries, low concurrency expected
